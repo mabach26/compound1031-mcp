@@ -1,5 +1,7 @@
 # Real Estate Capital Gains Tax, Depreciation Recapture & 1031 Exchange MCP
 
+[![mcptry](https://mcptry.com/badge/io.github.mabach26/compound1031-mcp)](https://mcptry.com/servers/io.github.mabach26/compound1031-mcp)
+
 **Powered by Compound 1031** — npm package `compound1031-mcp`
 
 Answers the questions property owners, brokers, and CPAs actually ask Google, Claude, ChatGPT, and Cursor:

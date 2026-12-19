@@ -3,8 +3,15 @@
   "name": "io.github.mabach26/compound1031-mcp",
   "title": "Real Estate Capital Gains Tax, Depreciation Recapture & 1031 Exchange MCP",
   "description": "Capital gains tax, depreciation recapture & straight sale vs 1031 estimates by Compound 1031.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "websiteUrl": "https://compound1031.com",
+  "icons": [
+    {
+      "src": "https://compound1031.com/logo.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
   "repository": {
     "url": "https://github.com/mabach26/compound1031-mcp",
     "source": "github"
