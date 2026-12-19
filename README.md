@@ -1,6 +1,6 @@
 # Real Estate Capital Gains Tax, Depreciation Recapture & 1031 Exchange MCP
 
-**Powered by Compound 1031** — npm package `@compound1031/mcp`
+**Powered by Compound 1031** — npm package `compound1031-mcp`
 
 Answers the questions property owners, brokers, and CPAs actually ask Google, Claude, ChatGPT, and Cursor:
 
@@ -49,7 +49,7 @@ Returns the straight-sale estimated tax ($455,200 in this example: $50,000 depre
   "mcpServers": {
     "compound1031": {
       "command": "npx",
-      "args": ["-y", "@compound1031/mcp"]
+      "args": ["-y", "compound1031-mcp"]
     }
   }
 }
@@ -61,7 +61,7 @@ Returns the straight-sale estimated tax ($455,200 in this example: $50,000 depre
   "mcpServers": {
     "compound1031": {
       "command": "npx",
-      "args": ["-y", "@compound1031/mcp"]
+      "args": ["-y", "compound1031-mcp"]
     }
   }
 }
@@ -69,7 +69,7 @@ Returns the straight-sale estimated tax ($455,200 in this example: $50,000 depre
 
 ### Claude Code (CLI)
 ```bash
-claude mcp add compound1031 -- npx -y @compound1031/mcp
+claude mcp add compound1031 -- npx -y compound1031-mcp
 ```
 
 ### Remote Streamable HTTP (ChatGPT / Claude / Custom Agents)
