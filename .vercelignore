@@ -1,0 +1,5 @@
+node_modules
+dist
+.env
+.env.*
+S_TIER_MCP_RESEARCH_AND_SPEC.md

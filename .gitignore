@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.*
+.vercel/
+*.tgz
+*.tsbuildinfo
+coverage/
+.DS_Store
+.vercel
+S_TIER_MCP_RESEARCH_AND_SPEC.md

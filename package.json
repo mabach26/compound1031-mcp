@@ -1,0 +1,61 @@
+{
+  "name": "@compound1031/mcp",
+  "version": "1.0.0",
+  "description": "Real Estate Capital Gains Tax, Depreciation Recapture & 1031 Exchange MCP (powered by Compound 1031): estimate tax owed on selling a rental or investment property, compare a straight sale vs. a tax-deferred 1031 exchange, screen LLC/partnership/vacation-rental eligibility, and get 45/180-day deadlines and 51-jurisdiction state withholding rules.",
+  "type": "module",
+  "main": "dist/src/index.js",
+  "bin": {
+    "compound1031-mcp": "dist/src/stdio.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "server.json"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/src/stdio.js",
+    "start:http": "node dist/src/http.js",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "capital-gains-tax",
+    "real-estate-capital-gains",
+    "depreciation-recapture",
+    "rental-property-sale-tax",
+    "investment-property-tax",
+    "net-proceeds",
+    "niit",
+    "straight-sale-vs-1031",
+    "1031-exchange",
+    "like-kind-exchange",
+    "qualified-intermediary",
+    "45-day-deadline",
+    "180-day-deadline",
+    "state-withholding",
+    "real-estate",
+    "tax-deferred",
+    "compound1031"
+  ],
+  "author": "Compound 1031",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "homepage": "https://compound1031.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mabach26/compound1031-mcp.git"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
