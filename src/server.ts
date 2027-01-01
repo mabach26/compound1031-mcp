@@ -28,6 +28,11 @@ import {
   runBuildClosingPacket,
 } from "./tools/buildClosingPacket.js";
 import {
+  getPropertyIntelligenceInputSchema,
+  getPropertyIntelligenceOutputSchema,
+  runGetPropertyIntelligence,
+} from "./tools/getPropertyIntelligence.js";
+import {
   startExchangeInputSchema,
   startExchangeOutputSchema,
   runStartExchange,
@@ -35,7 +40,7 @@ import {
 
 export const SERVER_INFO = {
   name: "com.compound1031/mcp",
-  version: "1.0.0",
+  version: "1.1.0",
 } as const;
 
 export function createCompound1031Server(): McpServer {
@@ -50,6 +55,42 @@ export function createCompound1031Server(): McpServer {
         resources: {},
         prompts: {},
       },
+    }
+  );
+
+  // Flagship: get_property_intelligence
+  server.registerTool(
+    "get_property_intelligence",
+    {
+      title: "Property Intelligence by Address: Records, Valuation, Loan, Equity, Tax & Compounding",
+      description:
+        "Give a US property address and get what the public record shows about it, from the same engine behind the compound1031.com/taxes report: property facts and parcel, valuation, recorded purchase, mortgage, estimated equity, the estimated tax on a sale, and a hypothetical illustration of that tax kept invested through a 1031 exchange. Every section carries its source, as-of date and a confidence label, and `withheld` lists what is not stated and why. Read the labels before quoting a number: a county assessed value is not a listing price or a market value, and a modeled loan balance is not a published balance (they are separate fields). Include city and state in the address. Optional `scenario` (sale_price, purchase_price, year_bought, mortgage_payoff, annual_return_percent, growth_years) models the owner's own figures when no verified purchase is on record. Returns `links.report_url`, the property's Compound report.",
+      inputSchema: getPropertyIntelligenceInputSchema,
+      outputSchema: getPropertyIntelligenceOutputSchema,
+      annotations: {
+        readOnlyHint: true,
+        idempotentHint: true,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
+    },
+    async (args) => {
+      const r = await runGetPropertyIntelligence(args);
+      const usd = (n: number | null) => (n === null ? "not stated" : `$${Math.round(n).toLocaleString("en-US")}`);
+      const lines = [r.message];
+      if (r.match.confirm_before_relying) lines.push(`CONFIRM: ${r.match.confirm_before_relying}`);
+      if (r.status === "found" || r.status === "address_only") {
+        lines.push(`Valuation: ${usd(r.valuation.value_used_in_report)}. ${r.valuation.label}`);
+        lines.push(`Purchase: ${r.acquisition.verified ? `${usd(r.acquisition.purchase_price)} on ${r.acquisition.purchase_date} (verified record)` : "no verified purchase on record"}`);
+        lines.push(`Loan: ${r.mortgage.label}${r.mortgage.published_balance !== null ? ` Published balance ${usd(r.mortgage.published_balance)} as of ${r.mortgage.as_of}.` : ""}${r.mortgage.modeled_balance_estimate !== null ? ` Modeled estimate ${usd(r.mortgage.modeled_balance_estimate)}.` : ""}`);
+        if (r.equity.estimated_equity !== null) lines.push(`Estimated equity: ${usd(r.equity.estimated_equity)} (${r.equity.basis}).`);
+        if (r.tax.total_estimated_tax !== null) lines.push(`Estimated tax on a sale: ${usd(r.tax.total_estimated_tax)} (illustrative; ${r.tax.basis === "engine_from_caller_scenario" ? "from your scenario" : "from the recorded purchase"}).`);
+        if (r.compounding.value_after_years !== null) lines.push(r.compounding.note + ` Illustrated value: ${usd(r.compounding.value_after_years)}.`);
+        if (r.withheld.length) lines.push("Withheld or qualified: " + r.withheld.map((w) => `${w.field}: ${w.reason}`).join(" | "));
+        if (r.links.report_url) lines.push(`Compound report for this property: ${r.links.report_url}`);
+      }
+      lines.push(r.disclaimer);
+      return { content: [{ type: "text", text: lines.join("\n") }], structuredContent: r };
     }
   );
 
