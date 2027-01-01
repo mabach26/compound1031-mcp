@@ -82,6 +82,9 @@ export const getPropertyIntelligenceOutputSchema = {
   }),
   acquisition: z.object({
     verified: z.boolean(),
+    scope: z.enum(["this_property", "may_cover_several_properties", "not_established"]),
+    recorded_transaction_amount: money,
+    recorded_transaction_date: z.string().nullable(),
     purchase_price: money,
     purchase_date: z.string().nullable(),
     hold_years: z.number().nullable(),
@@ -124,7 +127,14 @@ export const getPropertyIntelligenceOutputSchema = {
   }),
   withheld: z.array(z.object({ field: z.string(), reason: z.string() })),
   links: z.object({ report_url: z.string().nullable(), sale_summary_url: z.string().nullable(), schedule_url: z.string() }),
-  engine: z.object({ endpoint: z.string(), looked_up_on: z.string().nullable(), cached: z.boolean() }),
+  engine: z.object({
+    endpoint: z.string(),
+    looked_up_on: z.string().nullable(),
+    cached: z.boolean(),
+    refresh_status: z.enum(["current", "last_verified", "source_unavailable"]),
+    last_verified_at: z.string().nullable(),
+    sources_unavailable: z.array(z.string()),
+  }),
   disclaimer: z.string(),
 };
 
@@ -218,14 +228,14 @@ function empty(input: string, status: PropertyIntelligence["status"], message: s
     match: { input_address: input, matched_address: null, city: null, state: null, county: null, zip: null, address_incomplete: !HAS_PLACE.test(input), confirm_before_relying: null },
     property: { asset_type: null, property_class: null, recorded_type: null, units: null, building_sqft: null, lot_sqft: null, year_built: null, zoning: null, parcel_number: null, ...none },
     valuation: { value_used_in_report: null, basis: "none", label: "No valuation is available.", assessed_total_value: null, assessed_land_value: null, assessed_improvement_value: null, active_listing: { is_listed: false, asking_price: null, listing_url: null, source: null }, ...none },
-    acquisition: { verified: false, purchase_price: null, purchase_date: null, hold_years: null, illustrative_depreciation: null, ...none },
+    acquisition: { verified: false, scope: "not_established", recorded_transaction_amount: null, recorded_transaction_date: null, purchase_price: null, purchase_date: null, hold_years: null, illustrative_depreciation: null, ...none },
     mortgage: { basis: "no_public_record", label: "No loan information.", published_balance: null, modeled_balance_estimate: null, recorded_original_amount: null, recorded_date: null, lender: null, maturity_date: null, interest_rate: null, caveat: null, ...none },
     equity: { estimated_equity: null, basis: "not computed", ...none },
     tax: { basis: "none", illustrative: true, federal_long_term_gain: null, depreciation_recapture: null, net_investment_income_tax: null, state_tax: null, total_estimated_tax: null, state_rate_note: null, ...none },
     compounding: { hypothetical: true, tax_kept_invested_if_fully_deferred: null, annual_return_percent: DEFAULT_RETURN_PERCENT, years: DEFAULT_GROWTH_YEARS, value_after_years: null, growth: null, note: "No tax estimate, so nothing to illustrate." },
     withheld: [],
     links: { report_url: null, sale_summary_url: null, schedule_url: buildScheduleUrl({ campaign: "property_intelligence" }) },
-    engine: { endpoint: LOOKUP_URL, looked_up_on: null, cached: false },
+    engine: { endpoint: LOOKUP_URL, looked_up_on: null, cached: false, refresh_status: "current", last_verified_at: null, sources_unavailable: [] },
     disclaimer: STANDARD_DISCLAIMER,
   };
 }
@@ -250,7 +260,17 @@ export function shapePropertyIntelligence(input: string, r: Raw, scenario: Scena
     address_incomplete: incomplete,
     confirm_before_relying: incomplete ? `The address had no city or state, so it was matched to ${str(r.address)}. Many streets share this name: confirm this is the intended property.` : null,
   };
-  out.engine = { endpoint: LOOKUP_URL, looked_up_on: str(r.lookup_at), cached };
+  const rs = str(r.refresh_status);
+  out.engine = {
+    endpoint: LOOKUP_URL,
+    looked_up_on: str(r.lookup_at),
+    cached,
+    refresh_status: rs === "last_verified" || rs === "source_unavailable" ? rs : "current",
+    last_verified_at: str(r.last_verified_at),
+    sources_unavailable: Array.isArray(r.sources_unavailable) ? r.sources_unavailable.filter((x: unknown) => typeof x === "string") : [],
+  };
+  if (out.engine.refresh_status === "last_verified") W.push({ field: "freshness", reason: `A record source did not answer on this lookup, so this is the last verified answer${out.engine.last_verified_at ? `, retrieved ${out.engine.last_verified_at.slice(0, 10)}` : ""}.` });
+  if (out.engine.refresh_status === "source_unavailable") W.push({ field: "freshness", reason: "A record source did not answer on this lookup and no earlier verified answer exists. Fields may be missing; try again later." });
   out.links.report_url = reportUrl(str(r.address) ?? input);
 
   // Property
@@ -299,9 +319,15 @@ export function shapePropertyIntelligence(input: string, r: Raw, scenario: Scena
   if (listing.isListed !== true) W.push({ field: "valuation.active_listing", reason: "No active listing was found. That does not mean the property is not for sale." });
 
   // Acquisition: only a verified deed or assessor sale counts as what the owner paid.
-  const verified = r.prior_sale_verified === true;
+  // A recorded sale the engine flags as possibly covering several properties is a real transaction, but not this property's price.
+  const recordedSale = r.prior_sale_verified === true;
+  const wide = r.prior_may_cover_more === true;
+  const verified = recordedSale && !wide;
   out.acquisition = {
     verified,
+    scope: verified ? "this_property" : recordedSale && wide ? "may_cover_several_properties" : "not_established",
+    recorded_transaction_amount: recordedSale && wide ? num(r.prior_sale_price) : null,
+    recorded_transaction_date: recordedSale && wide ? str(r.prior_sale_date) : null,
     purchase_price: verified ? num(r.prior_sale_price) : null,
     purchase_date: verified ? str(r.prior_sale_date) : null,
     hold_years: verified ? num(r.hold_years) : null,
@@ -311,7 +337,9 @@ export function shapePropertyIntelligence(input: string, r: Raw, scenario: Scena
     confidence: verified ? "high" : "none",
   };
   if (!verified) {
-    const why = r.prior_sale_nominal === true
+    const why = recordedSale && wide
+      ? "A transaction is on record, but it may cover several properties, so its amount is not given as this property's purchase price."
+      : r.prior_sale_nominal === true
       ? `The recorded transfer${num(r.reported_prior_price) !== null ? ` (${Math.round(r.reported_prior_price).toLocaleString("en-US")} dollars${str(r.reported_prior_date) ? ` on ${r.reported_prior_date}` : ""})` : ""} is a nominal amount, not a purchase price.`
       : PRIOR_REASON[str(r.prior_withheld_reason) ?? ""] ?? "No verified deed or assessor sale is on record.";
     W.push({ field: "acquisition", reason: `${why} Supply scenario.purchase_price and scenario.year_bought to model the tax.` });

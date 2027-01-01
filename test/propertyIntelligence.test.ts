@@ -110,6 +110,26 @@ test("partial record: what the engine withholds stays withheld, with the reason"
   assert.match(out.withheld.find((w) => w.field === "acquisition")!.reason, /nominal amount/);
 });
 
+test("a sale that may cover several properties is never given as this property's purchase price", async () => {
+  const wide = { ...PUBLISHED, prior_may_cover_more: true, prior_sale_price: 1_038_000, prior_sale_date: "2026-12-31", tax_bill: undefined, summary_url: undefined };
+  const { out } = await run("100 Example St, Sampleton, CO", [wide]);
+  assert.equal(out.acquisition.verified, false);
+  assert.equal(out.acquisition.scope, "may_cover_several_properties");
+  assert.equal(out.acquisition.purchase_price, null);
+  assert.equal(out.acquisition.recorded_transaction_amount, 1_038_000);
+  assert.equal(out.tax.total_estimated_tax, null);
+  assert.match(out.withheld.find((w) => w.field === "acquisition")!.reason, /may cover several properties/);
+});
+
+test("freshness: a last-verified answer and a lost source are both said out loud", async () => {
+  const last = (await run("100 Example St, Sampleton, CO", [{ ...PUBLISHED, refresh_status: "last_verified", last_verified_at: "2026-12-30T10:00:00Z", sources_unavailable: ["county.example"] }])).out;
+  assert.equal(last.engine.refresh_status, "last_verified");
+  assert.equal(last.valuation.value_used_in_report, 10_000_000);
+  assert.ok(last.withheld.some((w) => w.field === "freshness" && /2026-12-30/.test(w.reason)));
+  const lost = (await run("100 Example St, Sampleton, CO", [{ ...PARTIAL, refresh_status: "source_unavailable", sources_unavailable: ["county.example"] }])).out;
+  assert.ok(lost.withheld.some((w) => w.field === "freshness"));
+});
+
 test("ambiguous address: the match is flagged for confirmation, not asserted", async () => {
   const { out } = await run("123 Main St", [ADDRESS_ONLY]);
   assert.equal(out.status, "address_only");
@@ -193,7 +213,7 @@ test("over MCP: the tool is listed first, refuses a contact as an address, and t
 
 // Regression against the live website. Opt in with LIVE_REGRESSION=1: it calls the production engine and the production report pages.
 const LIVE = process.env.LIVE_REGRESSION === "1";
-const ADDRESSES = ["1255 Galapago St, Denver, CO", "750 S Utica St, Denver, CO", "123 Main St", "7201 N Oracle Road, Tucson, AZ", "zzzz not an address 99999"];
+const ADDRESSES = ["1255 Galapago St, Denver, CO", "750 S Utica St, Denver, CO", "22 E Mound St, Columbus, OH", "902 8th Ave N, Jacksonville Beach, FL", "123 Main St", "7201 N Oracle Road, Tucson, AZ", "zzzz not an address 99999"];
 test("live: MCP figures equal the website engine's, and the report link opens", { skip: !LIVE, timeout: 180_000 }, async () => {
   resetPropertyIntelligenceLimits();
   for (const address of ADDRESSES) {
@@ -211,7 +231,7 @@ test("live: MCP figures equal the website engine's, and the report link opens", 
     assert.equal(out.match.matched_address, raw.address);
     assert.equal(out.valuation.value_used_in_report, n(raw.sale_price));
     assert.equal(out.valuation.assessed_total_value, n(raw.assessed_total_value));
-    assert.equal(out.acquisition.purchase_price, raw.prior_sale_verified ? n(raw.prior_sale_price) : null);
+    assert.equal(out.acquisition.purchase_price, raw.prior_sale_verified && !raw.prior_may_cover_more ? n(raw.prior_sale_price) : null);
     assert.equal(out.tax.total_estimated_tax, raw.prior_sale_verified ? n(raw.tax_bill?.total) : null);
     assert.equal(out.equity.estimated_equity, n(raw.estimated_equity));
     const bal = n(raw.outstanding_principal) ?? n(raw.open_mortgage_balance);

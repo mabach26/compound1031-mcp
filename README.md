@@ -52,6 +52,8 @@ pipeline and no tax math of its own: every record and every tax figure is the en
 
 - A county assessed value is reported as `basis: "county_assessed_value"` and is never called a listing price, an appraisal or a market value. An asking price appears only under `valuation.active_listing`, and only when a listing is active.
 - A balance modeled from a recorded loan is returned as `modeled_balance_estimate`, labelled "MODELED ESTIMATE, not a published balance". `published_balance` is filled only when a named source published one, with its date.
+- A recorded sale that may cover several properties is reported under `acquisition.recorded_transaction_amount` with `scope: "may_cover_several_properties"`; it is never returned as this property's `purchase_price`, and no tax is computed from it.
+- `engine.refresh_status` says whether the answer is current, the last verified answer (a record source did not respond), or missing a source.
 - A purchase price is returned only when verified. A nominal recorded transfer is not a purchase price; the reason is in `withheld`.
 - A figure from your `scenario` is marked `engine_from_caller_scenario` and never becomes a record.
 - If the engine times out or limits the caller, `status` says so and nothing is estimated in its place.
