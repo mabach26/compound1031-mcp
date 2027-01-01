@@ -19,14 +19,14 @@ Dual transport (**`stdio`** + stateless **Streamable HTTP**).
 ## Flagship: `get_property_intelligence`
 
 ```json
-{ "name": "get_property_intelligence", "arguments": { "address": "1255 Galapago St, Denver, CO" } }
+{ "name": "get_property_intelligence", "arguments": { "address": "100 Example St, Denver, CO" } }
 ```
 
 With the owner's own figures, when no verified purchase is on record:
 
 ```json
 { "name": "get_property_intelligence",
-  "arguments": { "address": "750 S Utica St, Denver, CO",
+  "arguments": { "address": "100 Example St, Denver, CO",
                  "scenario": { "purchase_price": 1800000, "year_bought": 2009, "annual_return_percent": 6, "growth_years": 15 } } }
 ```
 
