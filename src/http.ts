@@ -1,4 +1,5 @@
 import http, { IncomingMessage, ServerResponse } from "node:http";
+import { createHash } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createCompound1031Server, SERVER_INFO } from "./server.js";
 import { COMPOUND_BRAND } from "./compliance.js";
@@ -62,10 +63,11 @@ export function handleDiscovery(_req: IncomingMessage, res: ServerResponse): voi
   res.end(
     JSON.stringify({
       name: SERVER_INFO.name,
-      title: "Real Estate Capital Gains Tax, Depreciation Recapture & 1031 Exchange MCP (powered by Compound 1031)",
+      title: "Compound 1031 Property Intelligence MCP: property records by address, capital gains tax and 1031 exchange tools",
       description:
         "Estimate capital gains tax and depreciation recapture on selling a rental or investment property, compare a straight sale vs. a tax-deferred 1031 exchange, screen LLC/partnership/vacation-rental eligibility, and get 45/180-day deadlines plus state withholding rules for all 51 US jurisdictions.",
       demand_queries: [
+        "What does the public record show about this property address: value, loan, equity and the tax on a sale?",
         "How much capital gains tax will I owe if I sell my rental property?",
         "Should I pay the tax or do a 1031 exchange?",
         "Can I do a 1031 exchange with my LLC, partnership, or vacation rental?",
@@ -78,6 +80,7 @@ export function handleDiscovery(_req: IncomingMessage, res: ServerResponse): voi
       transport: "streamable-http",
       authentication: "none",
       tools: [
+        "get_property_intelligence",
         "screen_1031_exchange",
         "calculate_1031_scenario",
         "validate_1031_identification",
@@ -89,8 +92,35 @@ export function handleDiscovery(_req: IncomingMessage, res: ServerResponse): voi
   );
 }
 
+// Per-caller limit on the HTTP endpoint. Held in memory for a minute and keyed by a one-way hash, so no caller address is stored or logged.
+// On a serverless host each instance keeps its own count, so this is a floor; the property engine enforces its own limit as well.
+export const HTTP_MAX_PER_MINUTE = 60;
+const httpBuckets = new Map<string, number[]>();
+export function resetHttpLimits(): void {
+  httpBuckets.clear();
+}
+function callerKey(req: IncomingMessage): string {
+  const fwd = req.headers["x-forwarded-for"];
+  const ip = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(",")[0]?.trim() || req.socket?.remoteAddress || "unknown";
+  return createHash("sha256").update(ip).digest("hex").slice(0, 16);
+}
+function httpLimited(req: IncomingMessage, now = Date.now()): boolean {
+  const key = callerKey(req);
+  const recent = (httpBuckets.get(key) ?? []).filter((t) => now - t < 60_000);
+  const over = recent.length >= HTTP_MAX_PER_MINUTE;
+  if (!over) recent.push(now);
+  httpBuckets.set(key, recent);
+  if (httpBuckets.size > 5_000) for (const [k, v] of httpBuckets) if (!v.some((t) => now - t < 60_000)) httpBuckets.delete(k);
+  return over;
+}
+
 export async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<void> {
   setCorsHeaders(res);
+  if (req.method === "POST" && httpLimited(req)) {
+    res.writeHead(429, { "Content-Type": "application/json", "Retry-After": "60" });
+    res.end(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Rate limit reached. Try again in 60 seconds." }, id: null }));
+    return;
+  }
   if (req.method === "OPTIONS") {
     res.writeHead(204);
     res.end();

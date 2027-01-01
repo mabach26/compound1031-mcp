@@ -226,7 +226,7 @@ test("End-to-end live MCP protocol test over stdio transport", async () => {
 
   try {
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 6);
+    assert.equal(tools.tools.length, 7);
 
     const resources = await client.listResources();
     assert.equal(resources.resources.length, 4);
@@ -284,7 +284,7 @@ test("End-to-end live MCP protocol test over Streamable HTTP transport", async (
     const discoveryResp = await fetch(`${baseUrl}/.well-known/mcp.json`);
     assert.equal(discoveryResp.status, 200);
     const discovery = (await discoveryResp.json()) as { tools: string[]; transport: string };
-    assert.equal(discovery.tools.length, 6);
+    assert.equal(discovery.tools.length, 7);
     assert.equal(discovery.transport, "streamable-http");
 
     const corsResp = await fetch(`${baseUrl}/mcp`, { method: "OPTIONS" });
@@ -298,7 +298,7 @@ test("End-to-end live MCP protocol test over Streamable HTTP transport", async (
 
     try {
       const tools = await client.listTools();
-      assert.equal(tools.tools.length, 6);
+      assert.equal(tools.tools.length, 7);
 
       const calcRes = await client.callTool({
         name: "calculate_1031_scenario",
@@ -437,8 +437,8 @@ test("Live stdio + Streamable HTTP: straight-sale demand call, prompts, discover
   const baseUrl = `http://127.0.0.1:${address.port}`;
   try {
     const disc = (await (await fetch(`${baseUrl}/.well-known/mcp.json`)).json()) as { title: string; demand_queries: string[] };
-    assert.match(disc.title, /Real Estate Capital Gains Tax, Depreciation Recapture & 1031 Exchange MCP/);
-    assert.equal(disc.demand_queries.length, 4);
+    assert.match(disc.title, /Compound 1031 Property Intelligence MCP/);
+    assert.equal(disc.demand_queries.length, 5);
 
     const client = new Client({ name: "demand-http-client", version: "1.0.0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`)));
@@ -488,7 +488,9 @@ test("Compliance audit: every tool, resource, prompt, and metadata file passes b
   }
   const fs = await import("node:fs/promises");
   for (const f of ["README.md", "server.json", "package.json", "S_TIER_MCP_RESEARCH_AND_SPEC.md"]) {
-    collected.push(await fs.readFile(path.resolve(__dirname, "../..", f), "utf8"));
+    // The research spec is kept out of the repository (.gitignore), so it is scanned only where it exists.
+    const text = await fs.readFile(path.resolve(__dirname, "../..", f), "utf8").catch((e) => (f === "S_TIER_MCP_RESEARCH_AND_SPEC.md" && e.code === "ENOENT" ? "" : Promise.reject(e)));
+    collected.push(text);
   }
   assertCompliantText("full compliance audit", collected);
   const all = JSON.stringify(collected);
